@@ -56,13 +56,16 @@
                             $isCurrentSelected = $loopDate->isSameDay($selectedDate);
                             $isToday = $loopDate->isToday();
                             $hasBooking = isset($bookedDayCounts[$d]);
+                            $isWeekend = ($loopDate->dayOfWeekIso === 6 || $loopDate->dayOfWeekIso === 7);
                         @endphp
                         <button type="button" 
-                                class="mini-cal-day {{ $isCurrentSelected ? 'selected' : '' }} {{ $isToday ? 'today' : '' }} {{ $hasBooking ? 'has-event' : '' }}"
+                                class="mini-cal-day {{ $isCurrentSelected ? 'selected' : '' }} {{ $isToday ? 'today' : '' }} {{ $hasBooking ? 'has-event' : '' }}{{ $isWeekend ? ' mini-cal-day-weekend' : '' }}"
                                 data-date="{{ $loopDate->toDateString() }}"
-                                title="{{ $loopDate->translatedFormat('d F Y') }} {{ $hasBooking ? '('.($bookedDayCounts[$d]['approved'] + $bookedDayCounts[$d]['pending']).' booking)' : '' }}">
+                                title="{{ $loopDate->translatedFormat('d F Y') }}{{ $isWeekend ? ' (Libur — tidak tersedia)' : '' }}{{ $hasBooking ? ' ('.($bookedDayCounts[$d]['approved'] + $bookedDayCounts[$d]['pending']).' booking)' : '' }}">
                             <span class="day-number">{{ $d }}</span>
-                            @if($hasBooking)
+                            @if($isWeekend)
+                                <span class="day-dot dot-weekend"></span>
+                            @elseif($hasBooking)
                                 <span class="day-dot {{ ($bookedDayCounts[$d]['approved'] > 0) ? 'dot-approved' : 'dot-pending' }}"></span>
                             @endif
                         </button>
@@ -107,22 +110,52 @@
     <section class="ketersediaan-main">
         <div class="main-card">
             
+            @php
+                $isSelectedWeekend = ($selectedDate->dayOfWeekIso === 6 || $selectedDate->dayOfWeekIso === 7);
+            @endphp
+
             <div class="main-header-row">
                 <div>
                     <span class="header-pre-title">KETERSEDIAAN RUANGAN</span>
                     <h2 class="main-date-title">{{ $selectedDate->translatedFormat('l, d F Y') }}</h2>
-                    <p class="main-date-desc">
-                        Berikut adalah status seluruh ruangan di Bakorwil III Malang pada tanggal yang Anda pilih.
-                    </p>
+                    @if($isSelectedWeekend)
+                        <p class="main-date-desc" style="color: #dc2626; font-weight: 600;">
+                            Hari {{ $selectedDate->translatedFormat('l') }} — Ruangan tidak tersedia untuk peminjaman pada akhir pekan.
+                        </p>
+                    @else
+                        <p class="main-date-desc">
+                            Berikut adalah status seluruh ruangan di Bakorwil III Malang pada tanggal yang Anda pilih.
+                        </p>
+                    @endif
                 </div>
 
+                @unless($isSelectedWeekend)
                 <!-- Filter Tabs -->
                 <div class="room-filter-tabs">
                     <button type="button" class="filter-tab-btn active" data-filter="all">Semua ({{ $totalRooms }})</button>
                     <button type="button" class="filter-tab-btn" data-filter="tersedia">Tersedia ({{ $totalTersedia }})</button>
                     <button type="button" class="filter-tab-btn" data-filter="terbooking">Terbooking ({{ $totalTerbooking }})</button>
                 </div>
+                @endunless
             </div>
+
+            @if($isSelectedWeekend)
+                {{-- Weekend Notice --}}
+                <div style="padding: 40px 20px; text-align: center;">
+                    <div style="display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; background: #fef2f2; border-radius: 50%; margin-bottom: 16px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </div>
+                    <h3 style="font-size: 1.2rem; font-weight: 700; color: #991b1b; margin: 0 0 8px 0;">Hari Sabtu & Minggu Tidak Tersedia</h3>
+                    <p style="font-size: 14px; color: #64748b; max-width: 500px; margin: 0 auto 20px; line-height: 1.6;">
+                        Ruangan di Bakorwil III Malang hanya tersedia untuk peminjaman pada <strong>hari kerja (Senin — Jumat)</strong>. 
+                        Silakan pilih tanggal lain yang jatuh pada hari kerja.
+                    </p>
+                    <div style="display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; color: #475569; font-size: 13px; font-weight: 500; padding: 8px 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        Jam layanan: Senin — Jumat, 08.00 — 16.00 WIB
+                    </div>
+                </div>
+            @else
 
             <!-- Daftar Ruangan -->
             <div class="rooms-status-list">
@@ -271,6 +304,7 @@
                 @endforelse
             </div>
 
+            @endif
         </div>
     </section>
 </div>

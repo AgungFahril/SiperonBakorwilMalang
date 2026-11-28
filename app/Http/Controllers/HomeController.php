@@ -232,44 +232,46 @@ class HomeController extends Controller
 
         $roomsInput = $request->input('rooms', []);
 
-        // 1. Cek bentrok internal antar slot inputan pengguna sendiri
-        for ($i = 0; $i < count($roomsInput); $i++) {
-            for ($j = $i + 1; $j < count($roomsInput); $j++) {
-                $itemA = $roomsInput[$i];
-                $itemB = $roomsInput[$j];
-
-                if ($itemA['room_id'] == $itemB['room_id'] && $itemA['tanggal'] == $itemB['tanggal']) {
-                    if ($itemA['jam_mulai'] < $itemB['jam_selesai'] && $itemA['jam_selesai'] > $itemB['jam_mulai']) {
-                        $roomObj = Room::find($itemA['room_id']);
-                        $rName = $roomObj ? $roomObj->name : 'Ruangan';
-                        $tgl = Carbon::parse($itemA['tanggal'])->translatedFormat('d F Y');
-                        return back()->withErrors([
-                            'rooms' => "Jadwal untuk {$rName} pada {$tgl} bertabrakan di formulir Anda sendiri ({$itemA['jam_mulai']}-{$itemA['jam_selesai']} dan {$itemB['jam_mulai']}-{$itemB['jam_selesai']})."
-                        ])->withInput();
-                    }
-                }
+        // 0. Cek hari Sabtu/Minggu — tidak bisa dibooking
+        foreach ($roomsInput as $idx => $item) {
+            $tanggalObj = Carbon::parse($item['tanggal']);
+            $dayOfWeek = $tanggalObj->dayOfWeekIso; // 6 = Sabtu, 7 = Minggu
+            if ($dayOfWeek === 6 || $dayOfWeek === 7) {
+                $hariNama = $tanggalObj->translatedFormat('l, d F Y');
+                return back()->withErrors([
+                    "rooms.{$idx}.tanggal" => "Maaf, peminjaman ruangan tidak tersedia pada hari Sabtu & Minggu. Tanggal yang Anda pilih ({$hariNama}) jatuh pada akhir pekan. Silakan pilih hari kerja (Senin - Jumat)."
+                ])->withInput();
             }
         }
 
-        // 2. Cek bentrok dengan database untuk setiap slot ruangan
+        // 1. Cek 1 ruangan hanya bisa dibooking 1 kali per hari (cek internal formulir)
+        $roomDatePairs = [];
         foreach ($roomsInput as $idx => $item) {
-            $conflict = Booking::where('room_id', $item['room_id'])
+            $pairKey = $item['room_id'] . '_' . $item['tanggal'];
+            if (isset($roomDatePairs[$pairKey])) {
+                $roomObj = Room::find($item['room_id']);
+                $rName = $roomObj ? $roomObj->name : 'Ruangan';
+                $tgl = Carbon::parse($item['tanggal'])->translatedFormat('d F Y');
+                return back()->withErrors([
+                    "rooms.{$idx}.tanggal" => "Ruangan {$rName} hanya dapat dibooking 1 kali per hari. Anda telah memilih ruangan yang sama pada tanggal {$tgl} lebih dari sekali di formulir ini."
+                ])->withInput();
+            }
+            $roomDatePairs[$pairKey] = $idx;
+        }
+
+        // 2. Cek 1 ruangan hanya bisa dibooking 1 kali per hari (cek database)
+        foreach ($roomsInput as $idx => $item) {
+            $existingBooking = Booking::where('room_id', $item['room_id'])
                 ->where('tanggal', $item['tanggal'])
                 ->whereIn('status', ['disetujui', 'pending'])
-                ->where(function ($q) use ($item) {
-                    $q->where(function ($q2) use ($item) {
-                        $q2->where('jam_mulai', '<', $item['jam_selesai'])
-                           ->where('jam_selesai', '>', $item['jam_mulai']);
-                    });
-                })
                 ->exists();
 
-            if ($conflict) {
+            if ($existingBooking) {
                 $roomObj = Room::find($item['room_id']);
                 $rName = $roomObj ? $roomObj->name : 'Ruangan terpilih';
                 $tglFormatted = Carbon::parse($item['tanggal'])->translatedFormat('d F Y');
                 return back()->withErrors([
-                    "rooms.{$idx}.tanggal" => "Maaf, {$rName} pada tanggal {$tglFormatted} pukul {$item['jam_mulai']} - {$item['jam_selesai']} sudah terisi atau sedang menunggu persetujuan. Silakan sesuaikan waktu atau pilih ruangan lain."
+                    "rooms.{$idx}.tanggal" => "Maaf, {$rName} pada tanggal {$tglFormatted} sudah memiliki jadwal peminjaman (1 ruangan hanya dapat dibooking 1 kali per hari). Silakan pilih tanggal lain atau ruangan lain."
                 ])->withInput();
             }
         }
@@ -360,21 +362,25 @@ class HomeController extends Controller
             'surat_pengajuan' => 'required|file|mimes:pdf|max:15360',
         ]);
 
-        // Cek double booking di backend
-        $conflict = Booking::where('room_id', $room->id)
+        // Cek hari Sabtu/Minggu — tidak bisa dibooking
+        $tanggalObj = Carbon::parse($data['tanggal']);
+        $dayOfWeek = $tanggalObj->dayOfWeekIso; // 6 = Sabtu, 7 = Minggu
+        if ($dayOfWeek === 6 || $dayOfWeek === 7) {
+            $hariNama = $tanggalObj->translatedFormat('l, d F Y');
+            return back()->withErrors([
+                'tanggal' => "Maaf, peminjaman ruangan tidak tersedia pada hari Sabtu & Minggu. Tanggal yang Anda pilih ({$hariNama}) jatuh pada akhir pekan. Silakan pilih hari kerja (Senin - Jumat)."
+            ])->withInput();
+        }
+
+        // Cek 1 ruangan hanya bisa dibooking 1 kali per hari
+        $existingBooking = Booking::where('room_id', $room->id)
             ->where('tanggal', $data['tanggal'])
             ->whereIn('status', ['disetujui', 'pending'])
-            ->where(function ($q) use ($data) {
-                $q->where(function ($q2) use ($data) {
-                    $q2->where('jam_mulai', '<', $data['jam_selesai'])
-                       ->where('jam_selesai', '>', $data['jam_mulai']);
-                });
-            })
             ->exists();
 
-        if ($conflict) {
+        if ($existingBooking) {
             return back()->withErrors([
-                'tanggal' => 'Maaf, jadwal yang Anda pilih sudah terisi atau sedang menunggu persetujuan. Silakan pilih jadwal lain.'
+                'tanggal' => 'Maaf, ruangan ini sudah memiliki jadwal peminjaman pada tanggal tersebut (1 ruangan hanya dapat dibooking 1 kali per hari). Silakan pilih tanggal lain.'
             ])->withInput();
         }
 
