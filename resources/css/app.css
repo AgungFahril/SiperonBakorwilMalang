@@ -542,6 +542,36 @@ section {
     background: #dc7676;
 }
 
+.legend.weekend {
+    background: #94a3b8;
+}
+
+/* Weekend Days in Calendar */
+.calendar-day-weekend {
+    background: #f8fafc !important;
+}
+
+.calendar-day-weekend span {
+    color: #94a3b8 !important;
+}
+
+.calendar-event.event-weekend {
+    background: #f1f5f9;
+    color: #94a3b8;
+    font-style: italic;
+    font-size: 10px;
+}
+
+.calendar-event.event-pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.calendar-event.event-approved {
+    background: #ffe5e5;
+    color: #c44;
+}
+
 
 /* =========================================
    BOOKING CTA

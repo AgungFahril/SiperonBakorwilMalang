@@ -56,13 +56,16 @@
                             $isCurrentSelected = $loopDate->isSameDay($selectedDate);
                             $isToday = $loopDate->isToday();
                             $hasBooking = isset($bookedDayCounts[$d]);
+                            $isWeekend = ($loopDate->dayOfWeekIso === 6 || $loopDate->dayOfWeekIso === 7);
                         @endphp
                         <button type="button" 
-                                class="mini-cal-day {{ $isCurrentSelected ? 'selected' : '' }} {{ $isToday ? 'today' : '' }} {{ $hasBooking ? 'has-event' : '' }}"
+                                class="mini-cal-day {{ $isCurrentSelected ? 'selected' : '' }} {{ $isToday ? 'today' : '' }} {{ $hasBooking ? 'has-event' : '' }}{{ $isWeekend ? ' mini-cal-day-weekend' : '' }}"
                                 data-date="{{ $loopDate->toDateString() }}"
-                                title="{{ $loopDate->translatedFormat('d F Y') }} {{ $hasBooking ? '('.($bookedDayCounts[$d]['approved'] + $bookedDayCounts[$d]['pending']).' booking)' : '' }}">
+                                title="{{ $loopDate->translatedFormat('d F Y') }}{{ $isWeekend ? ' (Libur — tidak tersedia)' : '' }}{{ $hasBooking ? ' ('.($bookedDayCounts[$d]['approved'] + $bookedDayCounts[$d]['pending']).' booking)' : '' }}">
                             <span class="day-number">{{ $d }}</span>
-                            @if($hasBooking)
+                            @if($isWeekend)
+                                <span class="day-dot dot-weekend"></span>
+                            @elseif($hasBooking)
                                 <span class="day-dot {{ ($bookedDayCounts[$d]['approved'] > 0) ? 'dot-approved' : 'dot-pending' }}"></span>
                             @endif
                         </button>
@@ -107,22 +110,52 @@
     <section class="ketersediaan-main">
         <div class="main-card">
             
+            @php
+                $isSelectedWeekend = ($selectedDate->dayOfWeekIso === 6 || $selectedDate->dayOfWeekIso === 7);
+            @endphp
+
             <div class="main-header-row">
                 <div>
                     <span class="header-pre-title">KETERSEDIAAN RUANGAN</span>
                     <h2 class="main-date-title">{{ $selectedDate->translatedFormat('l, d F Y') }}</h2>
-                    <p class="main-date-desc">
-                        Berikut adalah status seluruh ruangan di Bakorwil III Malang pada tanggal yang Anda pilih.
-                    </p>
+                    @if($isSelectedWeekend)
+                        <p class="main-date-desc" style="color: #dc2626; font-weight: 600;">
+                            Hari {{ $selectedDate->translatedFormat('l') }} — Ruangan tidak tersedia untuk peminjaman pada akhir pekan.
+                        </p>
+                    @else
+                        <p class="main-date-desc">
+                            Berikut adalah status seluruh ruangan di Bakorwil III Malang pada tanggal yang Anda pilih.
+                        </p>
+                    @endif
                 </div>
 
+                @unless($isSelectedWeekend)
                 <!-- Filter Tabs -->
                 <div class="room-filter-tabs">
                     <button type="button" class="filter-tab-btn active" data-filter="all">Semua ({{ $totalRooms }})</button>
                     <button type="button" class="filter-tab-btn" data-filter="tersedia">Tersedia ({{ $totalTersedia }})</button>
                     <button type="button" class="filter-tab-btn" data-filter="terbooking">Terbooking ({{ $totalTerbooking }})</button>
                 </div>
+                @endunless
             </div>
+
+            @if($isSelectedWeekend)
+                {{-- Weekend Notice --}}
+                <div style="padding: 40px 20px; text-align: center;">
+                    <div style="display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; background: #fef2f2; border-radius: 50%; margin-bottom: 16px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </div>
+                    <h3 style="font-size: 1.2rem; font-weight: 700; color: #991b1b; margin: 0 0 8px 0;">Hari Sabtu & Minggu Tidak Tersedia</h3>
+                    <p style="font-size: 14px; color: #64748b; max-width: 500px; margin: 0 auto 20px; line-height: 1.6;">
+                        Ruangan di Bakorwil III Malang hanya tersedia untuk peminjaman pada <strong>hari kerja (Senin — Jumat)</strong>. 
+                        Silakan pilih tanggal lain yang jatuh pada hari kerja.
+                    </p>
+                    <div style="display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; color: #475569; font-size: 13px; font-weight: 500; padding: 8px 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        Jam layanan: Senin — Jumat, 08.00 — 16.00 WIB
+                    </div>
+                </div>
+            @else
 
             <!-- Daftar Ruangan -->
             <div class="rooms-status-list">
@@ -247,15 +280,15 @@
                                         @endforeach
                                     </div>
 
-                                    <div class="schedule-slot-hint">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 4px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg> <em>Catatan: Jika acara Anda berlangsung di luar jam kegiatan di atas, Anda masih dapat mengajukan peminjaman selama jadwal tidak berbenturan.</em>
+                                    <div class="schedule-slot-hint" style="background: #fef2f2; border-color: #fecaca; color: #991b1b;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 4px;"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> <em>Ruangan ini sudah memiliki jadwal pada tanggal ini. Satu ruangan hanya dapat dibooking 1 kali per hari. Silakan pilih tanggal lain atau ruangan lain.</em>
                                     </div>
                                 </div>
 
                                 <div class="room-action-row">
-                                    <a href="{{ route('booking.form.multi', ['room' => $room->id, 'tanggal' => $selectedDate->format('Y-m-d')]) }}" class="btn-action-book btn-action-alternative">
-                                        <span>Ajukan Peminjaman (Pilih Jam Lain)</span>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                                    <a href="{{ route('ketersediaan') }}" class="btn-action-book">
+                                        <span>Lihat Tanggal Lain</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
                                     </a>
                                 </div>
                             @endif
@@ -271,6 +304,7 @@
                 @endforelse
             </div>
 
+            @endif
         </div>
     </section>
 </div>

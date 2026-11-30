@@ -207,6 +207,32 @@ class PeminjamanController extends Controller
         ]);
 
         $data['status'] = $data['status'] ?? 'pending';
+
+        // Cek hari Sabtu/Minggu — tidak bisa dibooking
+        $tanggalObj = \Carbon\Carbon::parse($data['tanggal']);
+        $dayOfWeek = $tanggalObj->dayOfWeekIso; // 6 = Sabtu, 7 = Minggu
+        if ($dayOfWeek === 6 || $dayOfWeek === 7) {
+            $hariNama = $tanggalObj->translatedFormat('l, d F Y');
+            return back()->withErrors([
+                'tanggal' => "Peminjaman ruangan tidak tersedia pada hari Sabtu & Minggu. Tanggal {$hariNama} jatuh pada akhir pekan."
+            ])->withInput();
+        }
+
+        // Cek 1 ruangan hanya bisa dibooking 1 kali per hari
+        $existingBooking = Booking::where('room_id', $data['room_id'])
+            ->where('tanggal', $data['tanggal'])
+            ->whereIn('status', ['disetujui', 'pending'])
+            ->exists();
+
+        if ($existingBooking) {
+            $roomObj = Room::find($data['room_id']);
+            $rName = $roomObj ? $roomObj->name : 'Ruangan';
+            $tglFormatted = $tanggalObj->translatedFormat('d F Y');
+            return back()->withErrors([
+                'tanggal' => "Ruangan {$rName} sudah memiliki jadwal pada tanggal {$tglFormatted}. Satu ruangan hanya dapat dibooking 1 kali per hari."
+            ])->withInput();
+        }
+
         $data['kode_booking'] = Booking::generateKodeBooking();
         $data['group_code']   = $data['kode_booking'];
         $data['kontak'] = $data['no_whatsapp'];

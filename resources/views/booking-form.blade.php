@@ -1336,8 +1336,9 @@
                     <div class="form-group">
                         <label for="tanggal_${index}">Tanggal Peminjaman <span class="required-star">*</span></label>
                         <input type="date" id="tanggal_${index}" name="rooms[${index}][tanggal]"
-                               value="${escapeHtml(tanggal)}" min="${MIN_DATE_ALLOWED}" required>
-                        <small class="field-hint">Minimal H+3 hari dari sekarang</small>
+                               value="${escapeHtml(tanggal)}" min="${MIN_DATE_ALLOWED}" required onchange="validateWeekend(this, ${index})">
+                        <small class="field-hint">Minimal H+3 hari dari sekarang. <strong style="color: #dc2626;">Sabtu &amp; Minggu tidak tersedia.</strong></small>
+                        <div id="weekendHint_${index}"></div>
                     </div>
 
                     <div class="form-group">
@@ -1560,6 +1561,38 @@
         }
     }
 
+    // Validasi hari Sabtu & Minggu — tidak bisa dibooking
+    function validateWeekend(inputEl, index) {
+        const hint = document.getElementById(`weekendHint_${index}`);
+        if (!inputEl.value || !hint) return;
+
+        const dateObj = new Date(inputEl.value + 'T00:00:00');
+        const dayOfWeek = dateObj.getDay(); // 0=Minggu, 6=Sabtu
+
+        if (dayOfWeek === 0 || dayOfWeek === 6) {
+            const hariNama = dayOfWeek === 6 ? 'Sabtu' : 'Minggu';
+            inputEl.style.borderColor = '#ef4444';
+            hint.innerHTML = `
+                <div style="margin-top: 8px; background: #fef2f2; border: 1.5px solid #fecaca; border-left: 4px solid #ef4444; border-radius: 10px; padding: 12px 14px; animation: fadeInCapacityAlert 0.25s ease-out;">
+                    <div style="display: flex; gap: 10px; align-items: flex-start;">
+                        <div style="width: 26px; height: 26px; border-radius: 50%; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </div>
+                        <div>
+                            <div style="font-size: 13.5px; font-weight: 700; color: #991b1b; margin-bottom: 2px;">Hari ${hariNama} Tidak Tersedia untuk Peminjaman</div>
+                            <div style="font-size: 12.5px; color: #7f1d1d; line-height: 1.5;">
+                                Ruangan hanya dapat dipinjam pada <strong>hari kerja (Senin - Jumat)</strong>. Silakan pilih tanggal lain yang jatuh pada hari kerja.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        } else {
+            inputEl.style.borderColor = '';
+            hint.innerHTML = '';
+        }
+    }
+
     // Tambah slot baru
     function addNewRoomSlot(initialData = null) {
         const container = document.getElementById('roomSlotsContainer');
@@ -1638,7 +1671,11 @@
             if (tgl) {
                 tgl.id = `tanggal_${idx}`;
                 tgl.name = `rooms[${idx}][tanggal]`;
+                tgl.setAttribute('onchange', `validateWeekend(this, ${idx})`);
             }
+
+            const weekendHint = card.querySelector('[id^="weekendHint_"]');
+            if (weekendHint) weekendHint.id = `weekendHint_${idx}`;
 
             const jmMulai = card.querySelector('input[name*="[jam_mulai]"]');
             if (jmMulai) {
@@ -1750,7 +1787,23 @@
         const btnText = document.getElementById('btnSubmitText');
 
         if (form && btn) {
-            form.addEventListener('submit', function() {
+            form.addEventListener('submit', function(e) {
+                // Cek semua tanggal tidak jatuh di Sabtu/Minggu sebelum submit
+                const allDateInputs = form.querySelectorAll('input[type="date"][name*="[tanggal]"]');
+                for (const dateInput of allDateInputs) {
+                    if (dateInput.value) {
+                        const d = new Date(dateInput.value + 'T00:00:00');
+                        const dow = d.getDay();
+                        if (dow === 0 || dow === 6) {
+                            e.preventDefault();
+                            const hariNama = dow === 6 ? 'Sabtu' : 'Minggu';
+                            alert(`Peminjaman tidak tersedia pada hari ${hariNama}. Silakan pilih hari kerja (Senin - Jumat).`);
+                            dateInput.focus();
+                            return false;
+                        }
+                    }
+                }
+
                 btn.disabled = true;
                 btn.style.opacity = '0.85';
                 btn.style.cursor = 'not-allowed';
